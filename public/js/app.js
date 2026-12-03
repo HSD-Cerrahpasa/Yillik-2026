@@ -507,13 +507,24 @@ function roomView(roomId, initialRoom) {
   window.addEventListener("paste", onPaste);
   cleanups.push(() => window.removeEventListener("paste", onPaste));
 
-  if (revealed()) {
-    cleanups.push(onSnapshot(query(C("notes"), where("toUid", "==", me.uid)), (s) => {
+  // Bilgisayarın saati sunucudan birkaç saniye ileride olabilir: sunucu henüz
+  // "açılmadı" derse 2 saniyede bir yeniden dene.
+  function subscribeIncoming(attempt) {
+    const unsub = onSnapshot(query(C("notes"), where("toUid", "==", me.uid)), (s) => {
       S.incoming = s.docs.map((d) => ({ id: d.id, ...d.data() }))
         .sort((a, b) => millis(a.createdAt) - millis(b.createdAt));
       refreshTab();
-    }, () => { S.incoming = "locked"; refreshTab(); })); // saat farkı vb. durumda sunucu henüz izin vermeyebilir
+    }, () => {
+      S.incoming = "locked";
+      refreshTab();
+      if (attempt < 15) {
+        const t = setTimeout(() => subscribeIncoming(attempt + 1), 2000);
+        cleanups.push(() => clearTimeout(t));
+      }
+    });
+    cleanups.push(unsub);
   }
+  if (revealed()) subscribeIncoming(0);
 
   /* =============== NOTLAR =============== */
   function noteCard(n, mode, canDelete) {
@@ -636,7 +647,7 @@ function roomView(roomId, initialRoom) {
           S.votes[q.id] = { key, status: "locked", list: [], tries };
           refreshTab();
           // Sunucu bir an geriden gelmiş olabilir: birkaç kez tekrar dene.
-          if (tries < 4) {
+          if (tries < 8) {
             const t = setTimeout(() => {
               if (S.votes[q.id]?.status === "locked") { S.votes[q.id].key = "retry"; refreshTab(); }
             }, 1500 * tries);
@@ -1103,8 +1114,9 @@ function roomView(roomId, initialRoom) {
             el("p", { class: "muted" }, `${myNotes.length} not · ${awards.length} ödül`)),
           el("section", { class: "yb-section" },
             el("h2", {}, "Sana yazılanlar"),
-            myNotes.length ? el("div", { class: "notes" }, myNotes.map((n) => noteCard(n, "from")))
-              : el("p", { class: "muted" }, "Bu yıl sana not yazılmamış… seneye!")),
+            !Array.isArray(S.incoming) ? el("p", { class: "muted" }, "Notların açılıyor… (birkaç saniye sürebilir)")
+              : myNotes.length ? el("div", { class: "notes" }, myNotes.map((n) => noteCard(n, "from")))
+                : el("p", { class: "muted" }, "Bu yıl sana not yazılmamış… seneye!")),
           awards.length ? el("section", { class: "yb-section" },
             el("h2", {}, "Kazandığın ödüller"),
             el("div", { class: "awards" }, awards.map((q) => el("div", { class: "award" },
