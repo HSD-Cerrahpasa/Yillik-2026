@@ -1,0 +1,193 @@
+rules_version = '2';
+
+// Yıllık — güvenlik kuralları
+// Gizlilik burada uygulanır: arayüzde gizlemek yetmez, veritabanı izin vermezse
+// kimse (F12 açsa bile) başkasının notunu ya da kilitli oy sonuçlarını okuyamaz.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function uid() { return request.auth.uid; }
+    function roomPath(r) { return /databases/$(database)/documents/rooms/$(r); }
+    function roomData(r) { return get(roomPath(r)).data; }
+    function isMember(r) { return signedIn() && uid() in roomData(r).members; }
+    function isOwner(r) { return signedIn() && roomData(r).ownerUid == uid(); }
+    function revealed(r) { return request.time >= roomData(r).revealAt; }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+
+    match /rooms/{r} {
+      // Linki bilen giriş yapmış herkes odanın adını görebilir (katılmak için gerekli).
+      allow get: if signedIn();
+      // "Odalarım" listesi: sadece üyesi olduğun odalar.
+      allow list: if signedIn() && uid() in resource.data.members;
+
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['name', 'ownerUid', 'members', 'revealAt', 'createdAt'])
+        && request.resource.data.ownerUid == uid()
+        && request.resource.data.members == [uid()]
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 60
+        && request.resource.data.revealAt is timestamp
+        && request.resource.data.createdAt == request.time;
+
+      allow update: if signedIn() && (
+        // Odaya katılma: sadece kendini listenin sonuna ekleyebilirsin.
+        (!(uid() in resource.data.members)
+          && changed().hasOnly(['members'])
+          && request.resource.data.members == resource.data.members.concat([uid()])
+          && request.resource.data.members.size() <= 60)
+        ||
+        // Kurucu odanın adını ve açılış zamanını değiştirebilir.
+        (resource.data.ownerUid == uid()
+          && changed().hasOnly(['name', 'revealAt'])
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 60
+          && request.resource.data.revealAt is timestamp)
+      );
+
+      allow delete: if signedIn() && resource.data.ownerUid == uid();
+
+      // Üye profilleri (isim + fotoğraf)
+      match /members/{m} {
+        allow read: if isMember(r);
+        allow create, update: if signedIn() && m == uid()
+          && uid() in getAfter(roomPath(r)).data.members
+          && request.resource.data.keys().hasOnly(['name', 'photoURL', 'joinedAt'])
+          && request.resource.data.name is string
+          && request.resource.data.name.size() <= 80
+          && request.resource.data.photoURL is string
+          && request.resource.data.photoURL.size() <= 1000;
+      }
+
+      // Notlar: yazan her zaman kendi notunu görür,
+      // alıcı ise sadece açılış zamanından sonra görür. Başka kimse göremez.
+      match /notes/{n} {
+        allow read: if signedIn() && (
+          resource.data.fromUid == uid()
+          || (resource.data.toUid == uid() && revealed(r)));
+
+        allow create: if isMember(r)
+          && request.resource.data.keys().hasOnly(['fromUid', 'toUid', 'text', 'photo', 'createdAt'])
+          && request.resource.data.fromUid == uid()
+          && request.resource.data.toUid != uid()
+          && request.resource.data.toUid in roomData(r).members
+          && request.resource.data.text is string
+          && request.resource.data.text.size() <= 3000
+          && request.resource.data.photo is string
+          && request.resource.data.photo.size() <= 700000
+          && (request.resource.data.text.size() > 0 || request.resource.data.photo.size() > 0)
+          && request.resource.data.createdAt == request.time;
+
+        // Açılışa kadar yazan kişi notunu silebilir; açıldıktan sonra kalıcıdır.
+        allow delete: if signedIn() && resource.data.fromUid == uid() && !revealed(r);
+      }
+
+      // "İşaretler": notun içeriğini değil, sadece kime yazıldığını tutar.
+      // Böylece kilitliyken "3 not seni bekliyor" sayacı gösterilebilir.
+      match /marks/{n} {
+        allow read: if isMember(r);
+        allow create: if isMember(r)
+          && request.resource.data.keys().hasOnly(['toUid'])
+          && getAfter(/databases/$(database)/documents/rooms/$(r)/notes/$(n)).data.fromUid == uid()
+          && getAfter(/databases/$(database)/documents/rooms/$(r)/notes/$(n)).data.toUid == request.resource.data.toUid;
+        allow delete: if isMember(r)
+          && get(/databases/$(database)/documents/rooms/$(r)/notes/$(n)).data.fromUid == uid()
+          && !revealed(r);
+      }
+
+      // Ağaç süsleri: herkese açık (kilitli değil). Süsü ekleyen ya da kurucu taşıyabilir/silebilir.
+      match /ornaments/{o} {
+        function validPos() {
+          return request.resource.data.x is number && request.resource.data.x >= 0 && request.resource.data.x <= 100
+            && request.resource.data.y is number && request.resource.data.y >= 0 && request.resource.data.y <= 100
+            && request.resource.data.size is number && request.resource.data.size >= 4 && request.resource.data.size <= 50;
+        }
+        allow read: if isMember(r);
+        allow create: if isMember(r)
+          && request.resource.data.keys().hasOnly(['ownerUid', 'kind', 'src', 'x', 'y', 'size', 'createdAt'])
+          && request.resource.data.ownerUid == uid()
+          && request.resource.data.kind in ['draw', 'image', 'sticker']
+          && request.resource.data.src is string
+          && ((request.resource.data.kind == 'sticker' && request.resource.data.src.size() <= 40)
+              || (request.resource.data.kind != 'sticker' && request.resource.data.src.size() <= 300000))
+          && validPos()
+          && request.resource.data.createdAt == request.time;
+        allow update: if isMember(r)
+          && (resource.data.ownerUid == uid() || isOwner(r))
+          && changed().hasOnly(['x', 'y', 'size'])
+          && validPos();
+        allow delete: if isMember(r) && (resource.data.ownerUid == uid() || isOwner(r));
+      }
+
+      // Oylama soruları
+      match /questions/{q} {
+        function qPath() { return /databases/$(database)/documents/rooms/$(r)/questions/$(q); }
+
+        allow read: if isMember(r);
+
+        allow create: if isMember(r)
+          && request.resource.data.keys().hasOnly(['text', 'authorUid', 'customOptions', 'voters', 'done', 'createdAt'])
+          && request.resource.data.authorUid == uid()
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 200
+          && request.resource.data.customOptions == []
+          && request.resource.data.voters == []
+          && request.resource.data.done == false
+          && request.resource.data.createdAt == request.time;
+
+        allow update: if isMember(r) && (
+          // Herkes yeni bir cevap seçeneği ekleyebilir (sona, tek seferde bir tane).
+          (changed().hasOnly(['customOptions'])
+            && request.resource.data.customOptions.size() == resource.data.customOptions.size() + 1
+            && request.resource.data.customOptions.hasAll(resource.data.customOptions)
+            && request.resource.data.customOptions[request.resource.data.customOptions.size() - 1] is string
+            && request.resource.data.customOptions[request.resource.data.customOptions.size() - 1].size() > 0
+            && request.resource.data.customOptions[request.resource.data.customOptions.size() - 1].size() <= 60
+            && request.resource.data.customOptions.size() <= 40)
+          ||
+          // Oy verince kendini "oy verenler" listesine eklersin (oy belgesiyle aynı anda).
+          // "done" sadece gerçekten herkes oy verdiyse true yapılabilir.
+          (changed().hasOnly(['voters', 'done'])
+            && !(uid() in resource.data.voters)
+            && request.resource.data.voters == resource.data.voters.concat([uid()])
+            && existsAfter(/databases/$(database)/documents/rooms/$(r)/questions/$(q)/votes/$(uid()))
+            && (request.resource.data.done == resource.data.done
+                || (request.resource.data.done == true
+                    && request.resource.data.voters.hasAll(roomData(r).members))))
+          ||
+          // Kurucu seçenek silebilir.
+          (isOwner(r)
+            && changed().hasOnly(['customOptions'])
+            && resource.data.customOptions.hasAll(request.resource.data.customOptions)
+            && request.resource.data.customOptions.size() < resource.data.customOptions.size())
+        );
+
+        // Moderasyon: soruları sadece kurucu siler.
+        allow delete: if isOwner(r);
+
+        // Oylar: belge kimliği = oy verenin uid'si, yani herkes bir kez oy verir.
+        match /votes/{v} {
+          // Sonuçlar: oda açıldıysa herkese; açılmadıysa sadece kendisi oy vermiş
+          // kişilere ve ancak herkes oy verdiyse (ya da soru bir kez tamamlandıysa).
+          allow read: if isMember(r) && (
+            revealed(r)
+            || (exists(/databases/$(database)/documents/rooms/$(r)/questions/$(q)/votes/$(uid()))
+                && (get(qPath()).data.done == true
+                    || get(qPath()).data.voters.hasAll(roomData(r).members))));
+
+          allow create: if isMember(r) && v == uid()
+            && request.resource.data.keys().hasOnly(['kind', 'value', 'createdAt'])
+            && request.resource.data.value is string
+            && request.resource.data.createdAt == request.time
+            && ((request.resource.data.kind == 'm' && request.resource.data.value in roomData(r).members)
+                || (request.resource.data.kind == 'c' && request.resource.data.value in getAfter(qPath()).data.customOptions))
+            && uid() in getAfter(qPath()).data.voters;
+        }
+      }
+    }
+  }
+}
