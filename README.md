@@ -1,90 +1,77 @@
 # 📒 Yıllık 2026
 
-Arkadaşlarınla oda kurup birbirinize **not** yazdığınız ve **yılın ödüllerini oyladığınız** bir site.
-Her şey açılış zamanına (varsayılan: 1 Ocak 2027 00:00) kadar kilitli kalır. Sonra herkes kendi
-yıllığını görür ve PDF olarak indirir.
+**🔗 Siteye git: [yillik-2026-b842f.web.app](https://yillik-2026-b842f.web.app)**
 
-## Nasıl çalışıyor?
+Arkadaşlarınla bir oda kurup birbirinize **not** yazdığınız, **yılın ödüllerini oyladığınız** ve hep
+birlikte bir **yılbaşı ağacı** süslediğiniz bir site. Notlar ve oy sonuçları yılbaşı gecesine kadar
+kilitli kalır. Açılışta herkes kendi yıllığını görür ve PDF olarak indirip saklar.
 
-| Özellik | Kural |
-|---|---|
-| Oda | Giriş yapan herkes kendi odasını kurabilir. Davet linkiyle katılınır. |
-| Notlar | Sadece alıcı okuyabilir, o da açılıştan sonra. Yazan kişi kendi notunu görür ve açılışa kadar silebilir. Fotoğraf eklenebilir. Notlar anonim değildir. |
-| Bekleyen notlar | Notun içeriği görünmez ama kişinin yanında "✉ 3" gibi bir sayaç çıkar. |
-| Oylama | Herkes soru ekleyebilir. Seçenekler odadaki herkestir (kendine de oy verebilirsin), istenirse yeni cevap da eklenebilir. |
-| Oy sonuçları | Herkes oy verince **ya da** açılışta açılır. Oylama bittikten sonra odaya katılan kişi sonuçları ancak kendi oyunu verince görür. Kimin neye oy verdiği görünür. |
-| Moderasyon | Soruları ve sonradan eklenen seçenekleri sadece oda kurucusu silebilir. |
-| 🎄 Ağaç | Kilitli değil, herkes anında görür. Süs olarak çizim, resim (yuvarlak kesilebilir) ya da hazır süs asılır. Süsü ekleyen kişi ve kurucu süsü taşıyabilir, büyütüp küçültebilir ve kaldırabilir. Ağaç yıllık PDF'ine de girer. |
-| Oda ayarları | Kurucu açılış zamanını değiştirebilir ve odayı silebilir. |
-| Yıllığım | Açılıştan sonra: sana yazılan notlar, kazandığın ödüller ve tüm oylamalar. "PDF olarak indir" ile kaydedilir. |
+## Nasıl kullanılır?
 
-Bu kuralların hepsi `firestore.rules` dosyasında **sunucu tarafında** uygulanır. Yani biri tarayıcıda
-F12'yi açsa bile başkasının notunu okuyamaz.
+1. Google hesabınla giriş yap.
+2. Bir oda kur ve açılış zamanını seç (varsayılan: 1 Ocak 00:00).
+3. **🔗 Davet linkini kopyala** ile linki arkadaşlarına gönder.
+4. Birbirinize not yazın, soru ekleyip oy verin, ağaca süs asın.
+5. Açılış anında notlar ve sonuçlar açılır. **📒 Yıllığım** sekmesinden PDF'ini indir.
 
-> Fotoğraflar Firebase Storage'a değil, tarayıcıda küçültülüp (en fazla ~650 KB JPEG) notun içine
-> kaydediliyor. Storage artık kredi kartı isteyen Blaze planına bağlı olduğu için böylesi daha kolay;
-> ücretsiz **Spark** planı yeterli.
+## Özellikler
 
-## Kurulum (bir kerelik, ~15 dk)
+### ✉ Notlar
+- Notu sadece yazıldığı kişi okuyabilir, o da açılış zamanında.
+- Notlar isimlidir, kimin yazdığını bilerek okursun. Fotoğraf da eklenebilir.
+- Açılışa kadar kişilerin yanında kaç not beklediği görünür, notun içeriği görünmez.
+- Açılışa kadar yazdığın notu silebilirsin.
 
-1. **Firebase projesi oluştur:** <https://console.firebase.google.com> → "Proje ekle". Analytics gerekmez.
-2. **Web uygulaması ekle:** Proje ayarları → "Uygulamalarınız" → `</>` simgesi. Çıkan `firebaseConfig`
-   değerlerini `public/js/firebase-config.js` dosyasına yapıştır.
-3. **Google ile girişi aç:** Build → Authentication → "Başlayın" → Sign-in method → **Google** → Etkinleştir.
-4. **Firestore'u aç:** Build → Firestore Database → "Veritabanı oluştur" → konum olarak
-   `eur3 (europe-west)` → **production mode**.
-5. `.firebaserc` dosyasındaki `PROJE-ID` yerine kendi proje kimliğini yaz.
-6. Terminalde (proje klasöründe):
-   ```bash
-   npm install -g firebase-tools
-   firebase login
-   firebase deploy --only firestore:rules
-   ```
+### 🏆 Oylama
+- Herkes soru ekleyebilir ("Yılın en çok geç kalanı kim?" gibi).
+- Seçenekler odadaki herkestir, kendine de oy verebilirsin. Soruya yeni cevap da eklenebilir.
+- Sonuçlar herkes oy verince **ya da** açılışta açılır. Kimin neye oy verdiği görünür.
+- Oylama bittikten sonra odaya katılan kişi sonuçları ancak kendi oyunu verince görür.
 
-## Çalıştırma
+### 🎄 Ağaç
+- Başta boş bir ağaç var, herkes üstüne ya da etrafına süs asar.
+- Süs olarak kendi çizimini (telefonda parmakla), bir resmi (yuvarlak süs topu gibi kesilebilir) ya da hazır süsleri kullanabilirsin.
+- Süse dokununca kimin eklediği görünür. Kendi süslerini taşıyabilir, büyütüp küçültebilir ve kaldırabilirsin.
+- Ağaç kilitli değil, herkes anında görür.
 
-**Kendi bilgisayarında denemek için:**
-```bash
-firebase serve --only hosting
-```
-Sonra <http://localhost:5000> adresini aç. VS Code'daki Live Server eklentisi de olur, yeter ki
-`public` klasörünü sunsun. Dosyayı çift tıklayıp açınca çalışmaz, çünkü modüller bir sunucu ister.
+### 📒 Yıllığım
+- Açılıştan sonra sana yazılan notlar, kazandığın ödüller, ağacınız ve tüm oylamalar tek bir sayfada.
+- **PDF olarak indir** ile kalıcı olarak saklanır.
 
-**İnternete koymak (arkadaşlarına link atmak) için:**
-```bash
-firebase deploy
-```
-Site `https://PROJE-ID.web.app` adresinde yayına girer. Oda sayfasındaki "🔗 Davet linkini kopyala"
-düğmesiyle linki gönder.
+### ⚙️ Oda kurucusu
+- Açılış zamanını değiştirebilir ve odayı silebilir.
+- Soruları, eklenen cevapları ve ağaçtaki süsleri kaldırabilir.
 
-> İpucu: Kuralları denemek için açılış zamanı birkaç dakika sonrası olan bir test odası kur.
-> İkinci bir Google hesabıyla (ya da gizli pencerede) katılıp birbirinize not yazın, kilidin açılmasını izleyin.
+## Gizlilik
 
-## Veri yapısı
+Kilitler sadece ekranda değil, veritabanının kendi güvenlik kurallarında
+([`firestore.rules`](firestore.rules)) uygulanıyor. Yani tarayıcıda F12'yi açan biri de başkasının
+notunu ya da açılmamış oy sonuçlarını okuyamaz.
+
+## Kullanılan teknolojiler
+
+- **HTML, CSS, JavaScript** (framework yok, ES modülleri)
+- **Firebase Authentication** (Google ile giriş)
+- **Cloud Firestore** (canlı veri + güvenlik kuralları)
+- **Firebase Hosting**
+
+Fotoğraflar ve çizimler tarayıcıda küçültülüp doğrudan Firestore'a kaydediliyor, Firebase Storage
+kullanılmıyor.
+
+<details>
+<summary>Veri yapısı</summary>
 
 ```
 rooms/{roomId}                     name, ownerUid, members[], revealAt, createdAt
   members/{uid}                    name, photoURL, joinedAt
   notes/{noteId}                   fromUid, toUid, text, photo, createdAt
-  marks/{noteId}                   toUid      ← sadece sayaç için, içerik yok
+  marks/{noteId}                   toUid      ← sadece "kaç not bekliyor" sayacı için
   ornaments/{id}                   ownerUid, kind (draw | image | sticker), src, x, y, size, createdAt
   questions/{qId}                  text, authorUid, customOptions[], voters[], done, createdAt
     votes/{uid}                    kind ("m" = kişi, "c" = eklenen cevap), value, createdAt
 ```
+</details>
 
-## Dosyalar
+---
 
-```
-public/index.html            sayfa iskeleti
-public/css/style.css         tasarım + PDF (yazdırma) görünümü
-public/js/app.js             tüm uygulama (giriş, odalar, notlar, oylama, yıllık)
-public/js/firebase-config.js senin Firebase ayarların
-firestore.rules              güvenlik kuralları (asıl gizlilik burada)
-firebase.json / .firebaserc  Firebase CLI ayarları
-```
-
-## Sıradaki fikirler
-
-- [ ] Açılış anı animasyonu (konfeti, kapak açılması)
-- [ ] Notu silmek yerine düzenleyebilmek
-- [ ] Odaya tema/kapak rengi seçme
+Nisa Nur Şafak tarafından 2026 yılbaşı için yapıldı 🎄
