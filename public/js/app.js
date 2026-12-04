@@ -47,9 +47,13 @@ function toast(msg, bad) {
   document.body.append(t);
   setTimeout(() => t.remove(), 3800);
 }
-function fail(e) {
-  console.error(e);
-  toast(e?.code === "permission-denied" ? "Bunun için iznin yok." : "Bir şeyler ters gitti: " + (e?.message || e), true);
+// where: hatanın hangi adımda olduğu (ör. "Odaya katılırken"); sorunu bulmayı kolaylaştırır.
+function fail(e, where) {
+  console.error(where || "", e);
+  const prefix = where ? where + ": " : "";
+  toast(prefix + (e?.code === "permission-denied"
+    ? "Bunun için iznin yok. (permission-denied)"
+    : "Bir şeyler ters gitti: " + (e?.code || e?.message || e)), true);
 }
 
 /* ---------------- Zaman ---------------- */
@@ -207,9 +211,11 @@ function topbar() {
 }
 
 function memberProfile() {
+  const name = (me.displayName || (me.email ? me.email.split("@")[0] : "") || "İsimsiz").trim().slice(0, 80) || "İsimsiz";
+  const photo = me.photoURL || "";
   return {
-    name: me.displayName || (me.email ? me.email.split("@")[0] : "İsimsiz"),
-    photoURL: me.photoURL || "",
+    name,
+    photoURL: photo.startsWith("https://") && photo.length <= 1000 ? photo : "",
     joinedAt: serverTimestamp(),
   };
 }
@@ -261,7 +267,7 @@ function renderHome() {
       el("strong", {}, r.name),
       el("span", { class: "muted small" }, `${r.members.length} kişi · ${fmtDate(r.revealAt.toDate())} açılır`),
       r.ownerUid === me.uid ? el("span", { class: "badge" }, "kurucu") : null)));
-  }, fail));
+  }, (e) => fail(e, "Odaların yüklenirken")));
 }
 
 async function createRoom(name, dateStr, form) {
@@ -287,7 +293,7 @@ async function createRoom(name, dateStr, form) {
 async function renderRoom(roomId) {
   mount(root, topbar(), el("main", { class: "wrap" }, el("p", { class: "muted" }, "Oda yükleniyor…")));
   let snap;
-  try { snap = await getDoc(doc(db, "rooms", roomId)); } catch (e) { return fail(e); }
+  try { snap = await getDoc(doc(db, "rooms", roomId)); } catch (e) { return fail(e, "Oda açılırken"); }
   if (!location.hash.includes(roomId)) return; // bu arada başka sayfaya geçildi
   if (!snap.exists()) {
     return mount(root, topbar(), el("main", { class: "wrap" }, el("div", { class: "card center" },
@@ -304,13 +310,18 @@ function renderJoin(roomId, data) {
   const btn = el("button", { class: "btn big" }, "Odaya katıl");
   btn.addEventListener("click", async () => {
     btn.disabled = true;
+    // 1) Odaya katıl. 2) Profili (isim + fotoğraf) kaydet. İkisi ayrı: profil takılsa bile katılım kalır.
     try {
-      const b = writeBatch(db);
-      b.update(doc(db, "rooms", roomId), { members: arrayUnion(me.uid) });
-      b.set(doc(db, "rooms", roomId, "members", me.uid), memberProfile());
-      await b.commit();
-      route();
-    } catch (e) { fail(e); btn.disabled = false; }
+      await updateDoc(doc(db, "rooms", roomId), { members: arrayUnion(me.uid) });
+    } catch (e) {
+      fail(e, "Odaya katılırken");
+      btn.disabled = false;
+      return;
+    }
+    try {
+      await setDoc(doc(db, "rooms", roomId, "members", me.uid), memberProfile());
+    } catch (e) { fail(e, "Profil kaydedilirken"); }
+    route();
   });
   mount(root, topbar(), el("main", { class: "wrap" }, el("div", { class: "card center invite" },
     el("p", { class: "kicker" }, "Davetlisin"),
@@ -470,32 +481,37 @@ function roomView(roomId, initialRoom) {
     // Kurucu açılış zamanını değiştirdiyse kilit durumu değişmiş olabilir: baştan yükle.
     if (revealed() !== wasRevealed) return route();
     renderHead(); refreshTab();
-  }, fail));
+  }, (e) => fail(e, "Oda yüklenirken")));
+  let profileTried = false;
   cleanups.push(onSnapshot(C("members"), (s) => {
     S.members = {};
     s.forEach((d) => { S.members[d.id] = d.data(); });
+    if (!S.members[me.uid] && !profileTried && !s.metadata.fromCache) {
+      profileTried = true; // odadayım ama profilim yok → bir kez oluşturmayı dene
+      setDoc(R("members", me.uid), memberProfile()).catch((e) => fail(e, "Profil kaydedilirken"));
+    }
     renderHead(); refreshTab();
-  }, fail));
+  }, (e) => fail(e, "Üyeler yüklenirken")));
   cleanups.push(onSnapshot(C("marks"), (s) => {
     S.marks = s.docs.map((d) => ({ id: d.id, ...d.data() }));
     renderHead(); refreshTab();
-  }, fail));
+  }, (e) => fail(e, "Not sayaçları yüklenirken")));
   cleanups.push(onSnapshot(C("questions"), { includeMetadataChanges: true }, (s) => {
     // pending: oyumuz henüz sunucuya ulaşmadı → sonuçları istemek için bekle
     S.questions = s.docs.map((d) => ({ id: d.id, pending: d.metadata.hasPendingWrites, ...d.data() }))
       .sort((a, b) => millis(a.createdAt) - millis(b.createdAt));
     refreshTab();
-  }, fail));
+  }, (e) => fail(e, "Sorular yüklenirken")));
   cleanups.push(onSnapshot(query(C("notes"), where("fromUid", "==", me.uid)), (s) => {
     S.sent = s.docs.map((d) => ({ id: d.id, ...d.data() }))
       .sort((a, b) => millis(b.createdAt) - millis(a.createdAt));
     refreshTab();
-  }, fail));
+  }, (e) => fail(e, "Notların yüklenirken")));
   cleanups.push(onSnapshot(C("ornaments"), (s) => {
     S.ornaments = s.docs.map((d) => ({ id: d.id, ...d.data() }))
       .sort((a, b) => millis(a.createdAt) - millis(b.createdAt));
     refreshTab();
-  }, fail));
+  }, (e) => fail(e, "Ağaç yüklenirken")));
   // Ağaç sekmesindeyken Ctrl+V ile yapıştırılan resim süs olur.
   const onPaste = (e) => {
     if (S.tab !== "agac") return;
