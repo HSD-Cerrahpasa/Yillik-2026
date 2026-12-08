@@ -242,7 +242,7 @@ async function login() {
 /* ---------------- Ana sayfa: odalarım + yeni oda ---------------- */
 function renderHome() {
   const list = el("div", { class: "rooms" }, el("p", { class: "muted" }, "Yükleniyor…"));
-  const nameIn = el("input", { placeholder: "Örn: Sınıf 2026, Anime Kulübü…", maxlength: "60", required: true });
+  const nameIn = el("input", { placeholder: "Örn: Sınıf 2026, HSD Ekibi, Ev Arkadaşları…", maxlength: "60", required: true });
   const dateIn = el("input", { type: "datetime-local", value: "2027-01-01T00:00", required: true });
   const form = el("form", {
     class: "card",
