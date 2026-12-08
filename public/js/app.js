@@ -221,8 +221,16 @@ function memberProfile() {
 }
 
 /* ---------------- Giriş ---------------- */
+// Instagram, Facebook, TikTok, LinkedIn gibi uygulamaların içindeki tarayıcılar
+// Google girişini çoğu zaman engeller.
+function inAppBrowser() {
+  const ua = navigator.userAgent || "";
+  return /Instagram|FBAN|FBAV|FB_IAB|Line\/|TikTok|musical_ly|BytedanceWebview|LinkedInApp|Snapchat|; wv\)/i.test(ua);
+}
+
 function renderLogin() {
   const invited = /^#\/oda\//.test(location.hash);
+  const inApp = inAppBrowser();
   mount(root, el("main", { class: "login" },
     el("div", { class: "cover-card" },
       el("p", { class: "kicker" }, "HSD Cerrahpaşa · 2026"),
@@ -230,13 +238,33 @@ function renderLogin() {
       el("p", { class: "lead" }, invited
         ? "Bir yıllık odasına davet edildin! Katılmak için giriş yap."
         : "Arkadaşlarınla bir oda kur, birbirinize not yazın, yılın ödüllerini oylayın. Hepsi yılbaşı gecesi açılsın."),
+      inApp ? el("div", { class: "warn" },
+        el("strong", {}, "Uygulamanın içinden açtın gibi görünüyor."),
+        el("p", {}, "Google girişi burada çalışmayabilir. Sağ üstteki ⋯ menüsünden “Tarayıcıda aç” (Chrome/Safari) seçeneğine bas ya da linki kopyalayıp tarayıcına yapıştır."),
+        el("button", { class: "btn ghost sm", onclick: copyLink }, "Linki kopyala")) : null,
       el("button", { class: "btn big", onclick: login }, "Google ile giriş yap"),
       el("p", { class: "privacy" },
         "Notların sadece yazdığın kişiye, o da açılışta görünür. Site yöneticileri teknik olarak veritabanına erişebilir, o yüzden hassas bilgi paylaşma."))));
 }
+async function copyLink() {
+  try { await navigator.clipboard.writeText(location.href); toast("Link kopyalandı, tarayıcına yapıştır."); }
+  catch { window.prompt("Bu linki kopyala:", location.href); }
+}
+const LOGIN_ERRORS = {
+  "auth/popup-blocked": "Giriş penceresi engellendi. Tarayıcının açılır pencerelere izin vermesini sağla ya da Chrome/Safari'de aç.",
+  "auth/operation-not-supported-in-this-environment": "Bu tarayıcıda Google girişi desteklenmiyor. Linki Chrome ya da Safari'de aç.",
+  "auth/web-storage-unsupported": "Tarayıcın çerezleri engelliyor. Gizli sekme dışında, normal bir Chrome/Safari penceresinde dene.",
+  "auth/network-request-failed": "İnternet bağlantısı kurulamadı. Bağlantını kontrol edip tekrar dene.",
+  "auth/unauthorized-domain": "Bu adresten giriş yapılamıyor. Resmi linki kullan: yillik-2026-b842f.web.app",
+  "auth/internal-error": "Google girişi şu an tamamlanamadı. Linki Chrome ya da Safari'de açıp tekrar dene.",
+};
 async function login() {
   try { await signInWithPopup(auth, new GoogleAuthProvider()); }
-  catch (e) { if (e.code !== "auth/popup-closed-by-user" && e.code !== "auth/cancelled-popup-request") fail(e); }
+  catch (e) {
+    if (e.code === "auth/popup-closed-by-user" || e.code === "auth/cancelled-popup-request") return;
+    console.error(e);
+    toast(LOGIN_ERRORS[e.code] || "Giriş yapılamadı (" + (e.code || "bilinmeyen hata") + "). Chrome ya da Safari'de tekrar dene.", true);
+  }
 }
 
 /* ---------------- Ana sayfa: odalarım + yeni oda ---------------- */
