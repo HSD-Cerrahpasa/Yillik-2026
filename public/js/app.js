@@ -225,12 +225,14 @@ function renderLogin() {
   const invited = /^#\/oda\//.test(location.hash);
   mount(root, el("main", { class: "login" },
     el("div", { class: "cover-card" },
-      el("p", { class: "kicker" }, "2026"),
+      el("p", { class: "kicker" }, "HSD Cerrahpaşa · 2026"),
       el("h1", { class: "cover-title" }, "Yıllık"),
       el("p", { class: "lead" }, invited
         ? "Bir yıllık odasına davet edildin! Katılmak için giriş yap."
         : "Arkadaşlarınla bir oda kur, birbirinize not yazın, yılın ödüllerini oylayın. Hepsi yılbaşı gecesi açılsın."),
-      el("button", { class: "btn big", onclick: login }, "Google ile giriş yap"))));
+      el("button", { class: "btn big", onclick: login }, "Google ile giriş yap"),
+      el("p", { class: "privacy" },
+        "Notların sadece yazdığın kişiye, o da açılışta görünür. Site yöneticileri teknik olarak veritabanına erişebilir, o yüzden hassas bilgi paylaşma."))));
 }
 async function login() {
   try { await signInWithPopup(auth, new GoogleAuthProvider()); }

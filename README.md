@@ -48,6 +48,9 @@ Kilitler sadece ekranda değil, veritabanının kendi güvenlik kurallarında
 ([`firestore.rules`](firestore.rules)) uygulanıyor. Yani tarayıcıda F12'yi açan biri de başkasının
 notunu ya da açılmamış oy sonuçlarını okuyamaz.
 
+> Not: Kurallar kullanıcıları birbirinden korur. Proje yöneticileri ise Firebase konsolundan veritabanına
+> teknik olarak erişebilir. Bu yüzden sitede hassas bilgi paylaşmayın.
+
 ## Kullanılan teknolojiler
 
 - **HTML, CSS, JavaScript** (framework yok, ES modülleri)
@@ -74,4 +77,4 @@ rooms/{roomId}                     name, ownerUid, members[], revealAt, createdA
 
 ---
 
-Nisa Nur Şafak tarafından 2026 yılbaşı için yapıldı 🎄
+Nisa Nur Şafak tarafından **HSD Cerrahpaşa** için, 2026 yılbaşına özel yapıldı 🎄
